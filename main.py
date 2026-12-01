@@ -76,17 +76,17 @@ def W(t,y):
  if n<3 or t[-1]==t[0]:return 0
  idx=list(range(n))if n<=60 else [round(i*(n-1)/59)for i in range(60)]
  sl=[(y[j]-y[i])/(t[j]-t[i])for a,i in enumerate(idx)for j in idx[a+1:]if t[j]>t[i]]
- return D(sl)if sl else 0
+ return D(sl)
 def O(dt,dl,k,base,sig):
  L=base+max(.06*(D(dl[k:])-base),1.2*sig)
  sm=[D(dl[max(0,i-1):i+2])for i in range(len(dl))];i=k
  while i>0 and sm[i-1]>L:i-=1
- return dt[min(i,len(dt)-1)]
+ return dt[i]
 def R(at,av,dt,dl,base,sig):
  if len(dl)<8:return 0
  L=base+max(.35,3*sig);tl=next((i for i,x in enumerate(reversed(dl))if x<=L),len(dl))
  if not 2<=tl<=5:return 0
- fe=dt[len(dt)-tl];lp=dt[max(0,len(dt)-tl-1)]
+ fe=dt[len(dt)-tl];lp=dt[len(dt)-tl-1]
  if at[-1]-.5*(lp+fe)>=7:return 0
  tv=dl[len(dl)-tl:]
  return 0 if tl>=3 and tv[-1]<tv[0]-max(.3,2*sig)else 1
