@@ -2,100 +2,53 @@ import json,os
 from math import*
 from statistics import median as M
 from itertools import accumulate as A
-ID="insufficient_data";SR="spike_recovery";SU="sustained_rise"
-def D(a):return M(a)if a else 0
+ID="insufficient_data";SR="spike_recovery";SU="sustained_rise";L=len;R=range
 def S(a):
- if len(a)<3:return .1
- m=M(a);return 1.4826*M([abs(x-m)for x in a])+1e-9
-def F(t,v):
- lv=sorted(log(x)for x in v if x>0);n=len(lv)
- if n<8:return None
- c=[0,*A(lv)];T=c[n];bi=-1;bs=0
- for i in range(3,n-3):
-  w=i/n;s=w*(1-w)*((T-c[i])/(n-i)-c[i]/i)**2
-  if s>bs:bs,bi=s,i
- if bi<0:return None
- sep=D(lv[bi:])-D(lv[:bi]);sl=S(lv[:bi]);h=exp(.5*(lv[bi-1]+lv[bi]))
- if sep>1.6 and sl<.2:return h
- if sep>.9 and sl<.12 and .12<=bi/n<=.62 and any(v[i]<=h for i in range(len(v))if t[i]>t[0]+.66*(t[-1]-t[0])):return h
- return None
-def G(t,lv):
- n=len(lv)
- if n<5:return t,lv
- k=[1]*n
- for i in range(n):
-  nb=lv[max(0,i-1):i]+lv[i+1:i+2]
-  if nb and abs(lv[i]-D(nb))>.9 and abs(lv[i]-D([lv[j]for j in range(max(0,i-2),min(n,i+3))if j!=i]))>.9:k[i]=0
- return [t[i]for i in range(n)if k[i]],[lv[i]for i in range(n)if k[i]]
+ m=M(a);return 1.4826*M([abs(x-m)for x in a])
 def C(t,v):
- h=F(t,v)
- if h is None:at,av=list(t),list(v)
- else:at=[x for x,y in zip(t,v)if y>h];av=[y for y in v if y>h]
- if len(av)<15 or at[-1]-at[0]<14:return ID,None
- lv=[log(x)for x in av];dt,dl=G(at,lv);m=len(dl)
- if m<15:dt,dl,m=at,lv,len(lv)
- e=dl[:max(6,min(m//3,40))];base=D(e);sig=max(S(e),.04)
- q=P(dt,dl,base,sig)
- if q is not None:return SR,q
- c=[0,*A(dl)];T=c[m];st=1 if m<=4000 else max(1,m//2000);bs=-1;bk=-1
- for k in range(6,m-6,st):
-  if dt[k-1]-dt[0]<10 or dt[-1]-dt[k]<14:continue
-  sh=(T-c[k])/(m-k)-c[k]/k
-  if sh<=0:continue
-  s=sh*sqrt(min(k,m-k))
-  if s>bs:bs,bk=s,k
- if bk>=0:
-  pm=D(dl[:bk]);qm=D(dl[bk:]);sh=qm-pm;g=max(S(dl[:bk]),.04)
-  if sh>max(.12,3*g):return H(dt,dl,bk,pm,g)
- if R(at,av,dt,dl,base,sig):return ID,None
- return "no_change",None
-def P(dt,dl,base,sig):
- m=len(dl);L=base+max(.35,3*sig);late=D(dl[2*m//3:]);i=0
+ lv=sorted(log(x)for x in v);n=L(lv);h=0;c=[0,*A(lv)];T=c[n]
+ bi=max(R(3,n-3),key=lambda i:i*(n-i)*((T-c[i])/(n-i)-c[i]/i)**2,default=-1)
+ if bi>0:
+  lo=lv[:bi];sep=M(lv[bi:])-M(lo);sl=S(lo);hh=exp(.5*(lv[bi-1]+lv[bi]))
+  if sl<.2 and(sep>2.2 or sep>.9 and .12<=bi/n<=.62 and any(y<=hh for x,y in zip(t,v)if x>t[0]+.66*(t[-1]-t[0]))):h=hh
+ at,av=zip(*[(x,y)for x,y in zip(t,v)if y>h])
+ if L(av)<15 or at[-1]-at[0]<14:return ID,None
+ dt=at;dl=[log(x)for x in av]
+ m=L(dl);e=dl[:max(6,min(m//3,40))];B=M(e);s0=max(S(e),.04)
+ Lv=B+max(.35,3*s0);i=0
  while i<m:
-  if dl[i]>L:
+  if dl[i]>Lv:
    j=i
-   while j<m and dl[j]>L:j+=1
-   run=dl[i:j]
-   if len(run)>=3 and dt[j-1]-dt[i]>=1:
-    pk=D(run);af=dl[j:]
-    if len(af)>=3 and D(af)-base<.5*(pk-base) and late-base<.6*(pk-base) and i>=6 and dt[i-1]-dt[0]>=10 and m-i>=7 and dt[-1]-dt[i]>=14:return dt[i]
+   while j<m and dl[j]>Lv:j+=1
+   if j-i>=3 and dt[j-1]-dt[i]>=1:
+    pk=M(dl[i:j])
+    if m-j>=3 and M(dl[j:])-B<.5*(pk-B) and i>=6 and dt[i-1]-dt[0]>=10 and m-i>=7 and dt[-1]-dt[i]>=14:return SR,dt[i]
    i=j
   else:i+=1
- return None
-def H(dt,dl,k,base,sig):
- pt,po=dt[k:],dl[k:];p=len(po);e=dl[:max(6,min(len(dl)//3,40))]
- on=O(dt,dl,k,D(e),max(S(e),.04))
- a=D(po[:max(1,p//3)]);b=D(po[p//3:max(p//3+1,2*p//3)]);c=D(po[2*p//3:])
- pk=max(a,b,c);ex=pk-base;rc=pk-c
- if ex>0 and rc>.5*ex and c-base<.6*ex:return SR,on
- if c-b>max(.12,2*sig) and c-a>max(.18,2.5*sig):return SU,on
- if W(pt,po)*(pt[-1]-pt[0])>max(.35,3*sig) and c>a:return SU,on
- return "step_stable",on
-def W(t,y):
- n=len(t)
- if n<3 or t[-1]==t[0]:return 0
- idx=list(range(n))if n<=60 else [round(i*(n-1)/59)for i in range(60)]
- sl=[(y[j]-y[i])/(t[j]-t[i])for a,i in enumerate(idx)for j in idx[a+1:]if t[j]>t[i]]
- return D(sl)
-def O(dt,dl,k,base,sig):
- L=base+max(.06*(D(dl[k:])-base),1.2*sig)
- sm=[D(dl[max(0,i-1):i+2])for i in range(len(dl))];i=k
- while i>0 and sm[i-1]>L:i-=1
- return dt[i]
-def R(at,av,dt,dl,base,sig):
- if len(dl)<8:return 0
- L=base+max(.35,3*sig);tl=next((i for i,x in enumerate(reversed(dl))if x<=L),len(dl))
- if not 2<=tl<=5:return 0
- fe=dt[len(dt)-tl];lp=dt[len(dt)-tl-1]
- if at[-1]-.5*(lp+fe)>=7:return 0
- tv=dl[len(dl)-tl:]
- return 0 if tl>=3 and tv[-1]<tv[0]-max(.3,2*sig)else 1
-I=os.getenv("MAKEFUN_INPUT_DIR","/input");O2=os.getenv("MAKEFUN_OUTPUT_DIR","/output");os.makedirs(O2,exist_ok=True)
-for n in sorted(os.listdir(I)):
+ c=[0,*A(dl)];T=c[m]
+ bk=max((k for k in R(6,m-6,m//2000 or 1)if dt[k-1]-dt[0]>=10 and dt[-1]-dt[k]>=14),key=lambda k:((T-c[k])/(m-k)-c[k]/k)*sqrt(min(k,m-k)),default=-1)
+ if bk>=0:
+  pm=M(dl[:bk]);qm=M(dl[bk:]);g=max(S(dl[:bk]),.04)
+  if qm-pm>max(.12,3*g):
+   Lv=B+max(.06*(qm-B),1.2*s0);i=bk
+   while i>0 and M(dl[max(0,i-2):i+1])>Lv:i-=1
+   on=dt[i];po=dl[bk:];p=L(po)
+   a=M(po[:p//3]);b=M(po[p//3:2*p//3]);cc=M(po[2*p//3:])
+   pk=max(a,b,cc);ex=pk-pm
+   if ex>0 and pk-cc>.5*ex and cc-pm<.6*ex:return SR,on
+   if cc-b>max(.12,2*g) and cc-a>max(.18,2.5*g):return SU,on
+   pt=dt[bk:];idx=[round(i*(p-1)/min(p-1,39))for i in R(min(p,40))]
+   sl=[(po[j]-po[i])/(pt[j]-pt[i])for i in idx for j in idx if j>i]
+   if sl and M(sl)*(pt[-1]-pt[0])>max(.35,3*g) and cc>a:return SU,on
+   return "step_stable",on
+ tl=0
+ while tl<m and dl[m-1-tl]>Lv:tl+=1
+ if 2<=tl<=5 and at[-1]-.5*(dt[m-tl-1]+dt[m-tl])<7:
+  if not(tl>=3 and dl[-1]<dl[m-tl]-max(.3,2*s0)):return ID,None
+ return "no_change",None
+I=os.getenv("MAKEFUN_INPUT_DIR","/input");O=os.getenv("MAKEFUN_OUTPUT_DIR","/output");os.makedirs(O,exist_ok=True)
+for n in os.listdir(I):
  if n[-3:]==".in":
-  d=json.load(open(os.path.join(I,n)));t=[*map(float,d["timestamps"])];v=[*map(float,d["values"])]
-  lb,on=C(t,v)
+  d=json.load(open(I+"/"+n));lb,on=C(d["timestamps"],d["values"])
   if lb[0]in"ni":on=None
-  elif on is None:on=t[len(t)//2]
-  on=None if on is None else min(max(float(on),t[0]),t[-1])
-  open(os.path.join(O2,n[:-3]+".out"),"w").write(json.dumps({"label":lb,"onset_time":on})+"\n")
+  open(O+"/"+n[:-3]+".out","w").write(json.dumps({"label":lb,"onset_time":on})+"\n")
